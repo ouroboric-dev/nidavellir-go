@@ -289,6 +289,7 @@ func TestTheResultIsMadeFromTheStepThatFailed(t *testing.T) {
 	}{
 		{"static", "gofmt", "lint", "a.go is not gofmt-clean"},
 		{"static", "protected", "policy", ".golangci.yml configures the checks"},
+		{"static", "forged", "policy", "gen.go says it is generated code"},
 		{"static", "typeerror", "build", "undefinedThing"},
 		{"static", "golangci", "lint", "errcheck: Error return value of `os.Remove` is not checked"},
 		{"tdd", "parent", "policy", "again_test.go passes on the commit the task started from"},

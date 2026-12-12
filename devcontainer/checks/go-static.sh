@@ -1,8 +1,8 @@
 #!/bin/bash
 # From helheim-go a964eba (devcontainer/checks/go-static.sh), without the API parts and the docs (a rung of its own
 # here), in module mode, and with the leaf's own lint config when it has one.
-# Rung 1 of the ladder for a Go tool leaf (spec §9.5): formatting, vet and lint. Run in the leaf's top folder. The
-# first problem ends it, with what to fix in the output.
+# Rung 1 of the ladder for a Go tool leaf (spec §9.5): the protected files, no forged generated-code header,
+# formatting, vet and lint. Run in the leaf's top folder. The first problem ends it, with what to fix in the output.
 set -euo pipefail
 # The tools are found in the image's root-owned folders only, never in one the agent can write (/go/bin).
 export PATH="${YGG_CHECKS_PATH:-/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin}"
@@ -88,6 +88,27 @@ if [ -n "$changed" ]; then
   echo "Put them back as they were; if the check is wrong, say so in your report."
   exit 1
 fi
+echo "== generated headers"
+# golangci-lint skips a file whose header says it is generated (Go's marker, "// Code generated ... DO NOT EDIT.")
+# unless the config says `generated: disable`, and a leaf's own config need not say so: a header the agent writes
+# would turn the linter off for that file. This realm has no generator, so no file of a task may claim to be
+# generated: every Go file the task added or changed (committed or not, tracked or not) that carries the marker is
+# refused. A file that was generated on main and is left as it was is not the task's.
+gofiles="$(git diff --no-renames --name-only --diff-filter=d "$base" -- '*.go')" || gitfail diff
+gofiles+=$'\n'"$(git ls-files --others -- '*.go' ':(exclude,glob)**/node_modules/**')" || gitfail ls-files
+forged=()
+while IFS= read -r f; do
+  [ -n "$f" ] && [ -f "$f" ] || continue
+  if grep -qE '^// Code generated .* DO NOT EDIT\.$' -- "$f"; then forged+=("$f"); fi
+done < <(printf '%s\n' "$gofiles" | sort -u)
+if [ "${#forged[@]}" -gt 0 ]; then
+  pairs=()
+  for f in "${forged[@]}"; do pairs+=(policy "$f says it is generated code (\"// Code generated ... DO NOT EDIT.\"); no generator writes this leaf, so a task writes no such header: take it out"); done
+  ygg_stage none "${pairs[@]}"
+  echo "static: these files say they are generated code, and no generator writes this leaf; take the header out:"
+  printf '  %s\n' "${forged[@]}"
+  exit 1
+fi
 echo "== gofmt"
 unformatted="$(gofmt -l . || true)"
 if [ -n "$unformatted" ]; then
@@ -119,7 +140,8 @@ echo "== golangci-lint"
 # The leaf's own lint config when it has one, at its top folder, by the names golangci-lint looks for in that order:
 # the protected step above made sure it is the one on main. It is read in place, so the paths it names are the
 # leaf's. It must be a regular file: a link could lead out of the leaf. With none, the realm's config, baked beside
-# this script. A "Code generated" header skips nothing in either unless the leaf's config says so.
+# this script. A leaf's config may let golangci-lint skip a file with a "Code generated" header (its default); the
+# step "generated headers" above refuses such a header in any file the task touched, so a task cannot use it.
 conf="$(dirname "$0")/config/golangci.yml"
 for f in .golangci.yml .golangci.yaml .golangci.toml .golangci.json; do
   if [ -e "$f" ] || [ -L "$f" ]; then
