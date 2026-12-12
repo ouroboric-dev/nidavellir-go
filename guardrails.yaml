@@ -2,5 +2,7 @@ version: 1
 guarded:
   - path: devcontainer/checks/**
     why: the realm's checks (YG-HV-01)
+  - path: devcontainer/Containerfile
+    why: the realm's image
   - path: pack.yaml
     why: the realm's recipe, which names the checks of the ladder

@@ -183,3 +183,17 @@ func TestTheImplementerPromptSaysASiblingsNewCodeIsBlocked(t *testing.T) {
 		t.Errorf("the prompt lacks %q", want)
 	}
 }
+
+// The guarded paths are helheim-go's (the checks and the image) and the pack, which names the checks: a pull request
+// that changes one needs the founder's review (YG-HV-01), and no guardrail of the realm it was copied from is dropped.
+func TestTheGuardrailsGuardTheChecksTheImageAndThePack(t *testing.T) {
+	var guarded []string
+	for _, line := range strings.Split(mustRead(t, "guardrails.yaml"), "\n") {
+		if p, ok := strings.CutPrefix(strings.TrimSpace(line), "- path: "); ok {
+			guarded = append(guarded, p)
+		}
+	}
+	if want := []string{"devcontainer/checks/**", "devcontainer/Containerfile", "pack.yaml"}; !slices.Equal(guarded, want) {
+		t.Errorf("guardrails.yaml guards %v, want %v", guarded, want)
+	}
+}

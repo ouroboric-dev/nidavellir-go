@@ -59,7 +59,7 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
   schema asks every leaf recipe for one).
 - `prompts/implementer.md`: what the implementer of a task in this leaf is told: `helheim-go`'s without the API
   and contract paragraphs, with the rule that a change that needs a sibling's new code answers `blocked`.
-- `guardrails.yaml`: guards `devcontainer/checks/**` and `pack.yaml`.
+- `guardrails.yaml`: guards `devcontainer/checks/**`, `devcontainer/Containerfile` and `pack.yaml`.
 
 ## What it drops from helheim-go
 
