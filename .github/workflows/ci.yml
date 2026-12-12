@@ -1,0 +1,42 @@
+# CI: the required check "test", from helheim-go a964eba (.github/workflows/ci.yml). It runs in the Go image
+# of the realm's stack, without go.work, so it builds this module exactly as its go.mod says.
+# YGG_REQUIRE_TEMPLATES makes the template tests fail, not skip, when the Go module proxy can't be reached. The
+# pr-bot can't change this file (it has no workflows permission); the founder pushes changes to it.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: >-
+        docker.io/library/golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff
+    env:
+      GOWORK: "off"
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+      YGG_REQUIRE_TEMPLATES: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: node for the check-result tests
+        run: apt-get update && apt-get install -y --no-install-recommends nodejs
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: vet
+        run: go vet ./...
+      - name: test
+        # As a non-root user: the check scripts and the sandbox code are meant to run as one.
+        run: |
+          useradd -m ci
+          chown -R ci:ci "$GITHUB_WORKSPACE"
+          su ci -c 'GOWORK=off GOTOOLCHAIN=local GOFLAGS=-mod=readonly YGG_REQUIRE_TEMPLATES=1 \
+            GOCACHE=/tmp/gocache GOMODCACHE=/tmp/gomodcache go test -race -v ./...'
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
