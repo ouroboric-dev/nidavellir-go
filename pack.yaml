@@ -1,0 +1,24 @@
+# The Go flavor of the Nidavellir realm (change graph spec §3.8): the recipe of a Go command-line or desktop tool
+# leaf, such as the engine's own leaves. It is helheim-go (a964eba) without the API parts: it owns no contract,
+# needs no service, and has no contract, authz or integration check. It has no graph: a run takes its graph from
+# the graph pack it names (Voluspa's change graph for the engine). Each check runs the leaf as a Go module of its
+# own (GOWORK=off): its siblings pin it by version. The docs, which helheim-go checks inside static, are a rung of
+# their own.
+name: nidavellir-go
+version: 0.1.0
+checks:
+  static: [/opt/ygg/checks/go-static.sh]
+  unit: [/opt/ygg/checks/go-unit.sh]
+  tdd: [/opt/ygg/checks/go-tdd.sh]
+  deps: [/opt/ygg/checks/go-deps.sh]
+  security: [/opt/ygg/checks/go-security.sh]
+  docs: [/opt/ygg/checks/docs.sh]
+leaf:
+  description: A Go command-line or desktop tool
+  template: templates/tool
+  first_commit: [LICENSE]
+  implementer: prompts/implementer.md
+  checks: [static, unit, tdd, deps, security, docs]
+sandbox:
+  build: devcontainer
+  egress: [proxy.golang.org, sum.golang.org, vuln.go.dev, api.osv.dev]
