@@ -188,7 +188,7 @@ func resultCases() []resultCase {
 		{check: "tdd", script: "go-tdd.sh", setup: none, failKind: "policy", failWant: "b.go"},
 		{check: "deps", script: "go-deps.sh", setup: copyDepsTool, failKind: "policy", failWant: "example.com/dep v0.0.0-20261101120000-0123456789ab is a pseudo-version"},
 		{check: "security", script: "go-security.sh", setup: none, failKind: "scan", failWant: "GO-2025-3503"},
-		{check: "docs", script: "docs.sh", setup: none, failKind: "policy", failWant: "docs/guide.md: starts without front matter"},
+		{check: "docs", script: "go-docs.sh", setup: none, failKind: "policy", failWant: "docs/guide.md: starts without front matter"},
 	}
 }
 

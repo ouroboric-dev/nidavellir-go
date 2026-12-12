@@ -112,7 +112,7 @@ func TestTheTemplatePassesItsOwnLadder(t *testing.T) {
 		writeExe(t, filepath.Join(bin, tool), "#!/bin/sh\nexit 0\n")
 	}
 	copyDepsTool(t, bin)
-	for _, name := range append(slices.Clone(goChecks), "docs.sh") {
+	for _, name := range append(slices.Clone(goChecks), "go-docs.sh") {
 		if code, out := script(t, r, bin, name); code != 0 {
 			t.Errorf("%s: exit %d\n%s", name, code, out)
 		}

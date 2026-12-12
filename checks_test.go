@@ -5,6 +5,8 @@ package nidavellir
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -315,6 +317,23 @@ func slicesWithout(env []string, prefix string) []string {
 		}
 	}
 	return out
+}
+
+// The files every build realm shares with helheim-go, byte for byte (ouroboric's check-repos.sh --check shared):
+// their SHA-256 at helheim-go a964eba. The docs rung's typed result is go-docs.sh's, around the shared docs.sh.
+func TestTheSharedFilesAreHelheimsBytes(t *testing.T) {
+	for name, want := range map[string]string{
+		"docs.sh":          "6ee2fac55c9ade4ee7ca4eb4333c9d012fa682ed5e710a36cc521f257dd70c40",
+		"protected-common": "a4cb1486622349f4dcd3bff0b9f9bef68b0af5a87b363a86add587ce0626bec3",
+	} {
+		sum := sha256.Sum256([]byte(mustRead(t, filepath.Join("devcontainer", "checks", name))))
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("devcontainer/checks/%s has SHA-256 %s, want helheim-go's %s", name, got, want)
+		}
+	}
+	if s := mustRead(t, filepath.Join("devcontainer", "checks", "go-docs.sh")); !strings.Contains(s, `"$(dirname "$0")/docs.sh"`) {
+		t.Error("go-docs.sh does not run the shared docs.sh beside it")
+	}
 }
 
 // goChecks are the scripts of the ladder that run the go command.

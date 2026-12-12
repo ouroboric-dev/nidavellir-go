@@ -12,7 +12,7 @@ checks:
   tdd: [/opt/ygg/checks/go-tdd.sh]
   deps: [/opt/ygg/checks/go-deps.sh]
   security: [/opt/ygg/checks/go-security.sh]
-  docs: [/opt/ygg/checks/docs.sh]
+  docs: [/opt/ygg/checks/go-docs.sh]
 leaf:
   description: A Go command-line or desktop tool
   template: templates/tool

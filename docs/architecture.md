@@ -46,9 +46,10 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
   - `go-deps.sh`: the dependency policy of `config/deps-policy.json` (tagged releases only, no `replace`, the
     minimum patched versions), then the audits the policy names.
   - `go-security.sh`: `govulncheck` and OSV.
-  - `docs.sh`: every markdown file under `docs/` has front matter (`title`, `status`, `date`), a plain file name and
-    links that lead somewhere. In `helheim-go`, `go-static.sh` runs it; here it is a rung of its own, with a typed
-    result, so it is no longer the byte-for-byte copy that `check-repos.sh --check shared` compares.
+  - `go-docs.sh`: the docs rung. It runs `docs.sh` (every markdown file under `docs/` has front matter (`title`,
+    `status`, `date`), a plain file name and links that lead somewhere) and makes one typed finding of each problem
+    it names, as `helheim-go`'s `go-static.sh` does in its docs step. `docs.sh` stays byte for byte the file every
+    build realm shares (`check-repos.sh --check shared`); a test pins its SHA-256 at `a964eba`.
 - `devcontainer/checks/protected-common`: the files that configure the checks of every product, one git pathspec
   a line, byte for byte `helheim-go`'s. Rung 1 adds the Go lint configs (`.golangci.*`) and refuses a task's change
   to any of them: added, changed, deleted, moved, swapped for a symlink, untracked or ignored, against `main` (the

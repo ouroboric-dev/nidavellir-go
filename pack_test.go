@@ -87,9 +87,9 @@ func TestEveryCheckRunsAScriptThatTheStackImageBakesIn(t *testing.T) {
 	}
 	entries, _ := os.ReadDir(filepath.Join("devcontainer", "checks"))
 	for _, e := range entries {
-		// config/ is read by go-static.sh and go-deps.sh, protected-common is the list go-static.sh reads, and lib/
-		// holds the result library every check sources and the helper go-deps.sh runs
-		used := e.Name() == "config" || e.Name() == "lib" || e.Name() == "protected-common"
+		// docs.sh is run by go-docs.sh, config/ is read by go-static.sh and go-deps.sh, protected-common is the list
+		// go-static.sh reads, and lib/ holds the result library every check sources and the helper go-deps.sh runs
+		used := e.Name() == "docs.sh" || e.Name() == "config" || e.Name() == "lib" || e.Name() == "protected-common"
 		for _, argv := range p.Checks {
 			used = used || filepath.Base(argv[0]) == e.Name()
 		}
