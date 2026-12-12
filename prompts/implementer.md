@@ -37,8 +37,12 @@ Run these in the repository and fix what they say:
 gofmt -l .                      # prints nothing
 GOWORK=off go vet ./...
 GOWORK=off go test -race ./...
-golangci-lint run               # with the leaf's .golangci.yml when it has one
+golangci-lint run               # when the leaf has a .golangci.yml
+golangci-lint run --config /opt/ygg/checks/config/golangci.yml   # when it has none
 ```
+
+The factory lints with the leaf's own `.golangci.yml` (or `.yaml`, `.toml`, `.json`) when it has one, and with the
+realm's config, baked into your sandbox at that path, when it has none.
 
 ## What you must not do
 

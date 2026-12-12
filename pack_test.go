@@ -146,6 +146,11 @@ func TestTheImplementerPromptTellsWhatTheFactoryChecksAndWhatNotToDo(t *testing.
 			t.Errorf("the prompt and %s disagree about %q", script, cmd)
 		}
 	}
+	// A leaf with no lint config of its own is linted with the realm's, baked into the image: the prompt names its path.
+	if !strings.Contains(text, "golangci-lint run --config /opt/ygg/checks/config/golangci.yml") ||
+		!strings.Contains(mustRead(t, filepath.Join("devcontainer", "Containerfile")), "COPY checks/ /opt/ygg/checks/") {
+		t.Error("the prompt does not give the command that lints a leaf with no config of its own as the rung does")
+	}
 	for _, want := range []string{"AGENTS.md", "Test first", "Do not run `git commit`", ".devcontainer/", "Findings to fix", "GOWORK=off"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the prompt lacks %q", want)

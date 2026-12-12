@@ -85,7 +85,7 @@ func TestATemplateCarriesWhatARepoOfTheFactoryNeeds(t *testing.T) {
 			t.Errorf("AGENTS.md lacks %q", want)
 		}
 	}
-	for _, name := range []string{"go.mod", "main.go", "main_test.go", ".gitignore"} {
+	for _, name := range []string{"go.mod", "main.go", "main_test.go", ".gitignore", ".golangci.yml"} {
 		read(name)
 	}
 	if mod := read("go.mod"); strings.Contains(mod, "require") {
@@ -116,5 +116,20 @@ func TestTheTemplatePassesItsOwnLadder(t *testing.T) {
 		if code, out := script(t, r, bin, name); code != 0 {
 			t.Errorf("%s: exit %d\n%s", name, code, out)
 		}
+	}
+}
+
+// The one source of truth for the lint config is the baked one; the template carries an identical copy, as helheim-go's
+// does, so that a new leaf starts with the realm's rules and `golangci-lint run` in it lints as the rung does.
+func TestTheTemplatesLintConfigIsTheBakedOne(t *testing.T) {
+	baked := mustRead(t, filepath.Join("devcontainer", "checks", "config", "golangci.yml"))
+	if tmpl := mustRead(t, filepath.Join("templates", "tool", ".golangci.yml")); tmpl != baked {
+		t.Error("templates/tool/.golangci.yml differs from devcontainer/checks/config/golangci.yml; the baked one is the source, copy it")
+	}
+	if strings.Contains(baked, "paths:") {
+		t.Error("the baked config names paths")
+	}
+	if !strings.Contains(baked, "generated: disable") {
+		t.Error("the baked config trusts a Code generated header")
 	}
 }

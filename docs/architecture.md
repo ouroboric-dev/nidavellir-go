@@ -55,7 +55,9 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
   to any of them: added, changed, deleted, moved, swapped for a symlink, untracked or ignored, against `main` (the
   branch). With no `main`, a missing or empty list, or a failing `git`, the rung fails.
 - `templates/tool/`: the leaf a new tool starts from: `main.go`, whose `run` is the program a test calls,
-  `main_test.go`, `go.mod` with no requirement, `.gitignore`, `AGENTS.md`, the rules of the leaf that the
+  `main_test.go`, `go.mod` with no requirement, `.gitignore`, `.golangci.yml` (a byte-for-byte copy of the baked
+  `config/golangci.yml`, as in `helheim-go`'s template, so `golangci-lint run` in the leaf lints as the rung does),
+  `AGENTS.md`, the rules of the leaf that the
   planners read as the realm's rules, and the MIT `LICENSE` that makes a new repo's first commit (Gungnir's pack
   schema asks every leaf recipe for one).
 - `prompts/implementer.md`: what the implementer of a task in this leaf is told: `helheim-go`'s without the API

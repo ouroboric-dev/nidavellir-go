@@ -9,7 +9,7 @@ This file only adds rules for this leaf. Read `docs/` for the design; this file 
 ## Work here
 
 - Build, test, lint: `GOWORK=off go build ./...`, `GOWORK=off go test -race ./...`, `GOWORK=off go vet ./...`,
-  `golangci-lint run`. When the leaf has a `.golangci.yml`, the linter reads it; otherwise the factory uses its own.
+  `golangci-lint run`. The linter reads `.golangci.yml`, the factory's rules, as the factory's check does.
 - **A module of its own.** This leaf is one Go module. The factory builds and checks it with `GOWORK=off`, as its
   `go.mod` says, whatever `go.work` sits above it.
 - **Siblings are pinned by version.** Another leaf of the product that this one uses is required in `go.mod` at a
