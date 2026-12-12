@@ -554,6 +554,22 @@ func TestStaticRefusesAForgedGeneratedHeader(t *testing.T) {
 			git(t, dir, "switch", "-q", "-c", "work")
 			put(t, dir, map[string]string{".gitignore": "/gen.go\n", path: forgedHeader})
 		}},
+		// git quotes a name that is not ASCII ("g\303\251n.go") unless the listing is NUL-separated.
+		{"a non-ASCII name, committed", "gén.go", func(t *testing.T, dir, path string) {
+			work(t, dir, map[string]string{path: forgedHeader})
+		}},
+		{"a non-ASCII name, not committed", "sub/gén.go", func(t *testing.T, dir, path string) {
+			git(t, dir, "switch", "-q", "-c", "work")
+			put(t, dir, map[string]string{path: strings.Replace(forgedHeader, "package t", "package sub", 1)})
+		}},
+		// golangci-lint lints Go files under node_modules/ too, and skips a forged one there.
+		{"a file under node_modules, not committed", "node_modules/x/gen.go", func(t *testing.T, dir, path string) {
+			git(t, dir, "switch", "-q", "-c", "work")
+			put(t, dir, map[string]string{".gitignore": "node_modules/\n", path: strings.Replace(forgedHeader, "package t", "package x", 1)})
+		}},
+		{"a file under node_modules, committed", "pkg/node_modules/x/gen.go", func(t *testing.T, dir, path string) {
+			work(t, dir, map[string]string{path: strings.Replace(forgedHeader, "package t", "package x", 1)})
+		}},
 	}
 	for _, c := range refused {
 		t.Run(c.name, func(t *testing.T) {
@@ -601,6 +617,23 @@ func TestStaticRefusesAForgedGeneratedHeader(t *testing.T) {
 			t.Errorf("exit %d\n%s", code, out)
 		}
 	})
+}
+
+// A git command of the generated-headers step that fails fails the rung, and the message names that step.
+func TestStaticSaysWhichStepGitFailedIn(t *testing.T) {
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := repo(t, map[string]string{"go.mod": goMod, "a.go": aGo})
+	work(t, dir, map[string]string{"b.go": "package t\n"})
+	bin := stubs(t, "golangci-lint")
+	// git fails on the header step's listing of the files git does not track, and only there.
+	writeExe(t, filepath.Join(bin, "git"), "#!/bin/sh\ncase \" $* \" in *' ls-files -z --others '*) echo 'git: broken' >&2; exit 128 ;; esac\nexec '"+realGit+"' \"$@\"\n")
+	code, out := script(t, dir, bin, "go-static.sh")
+	if code == 0 || !strings.Contains(out, "git failed while the generated headers were checked") || strings.Contains(out, gitFailed) || calls(bin) != "" {
+		t.Errorf("exit %d, calls %q\n%s", code, calls(bin), out)
+	}
 }
 
 // static refuses a change to the dev container.
@@ -984,6 +1017,19 @@ func TestStaticFailsClosedWithoutMainOrList(t *testing.T) {
 		bin := stubs(t, "golangci-lint")
 		code, out := script(t, dir, bin, "go-static.sh")
 		if code == 0 || !strings.Contains(out, "no main branch") || calls(bin) != "" {
+			t.Errorf("exit %d, calls %q\n%s", code, calls(bin), out)
+		}
+	})
+	// A shallow clone whose main does not connect to HEAD has a main and no merge base: the rung says so.
+	t.Run("a main with no merge base", func(t *testing.T) {
+		dir := repo(t, clean)
+		git(t, dir, "switch", "-q", "--orphan", "work")
+		put(t, dir, clean)
+		git(t, dir, "add", "-A")
+		git(t, dir, "commit", "-q", "-m", "unrelated")
+		bin := stubs(t, "golangci-lint")
+		code, out := script(t, dir, bin, "go-static.sh")
+		if code == 0 || !strings.Contains(out, "the merge base of this task and main could not be found") || strings.Contains(out, "no main branch") || calls(bin) != "" {
 			t.Errorf("exit %d, calls %q\n%s", code, calls(bin), out)
 		}
 	})

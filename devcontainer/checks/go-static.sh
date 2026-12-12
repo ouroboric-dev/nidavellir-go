@@ -31,10 +31,17 @@ echo "== protected paths"
 # git reads the variables below from the environment and they change what a pathspec means (a literal one
 # turns :(glob)**/.yamllint into a name no file has), so the protected step does not trust them.
 unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
-if ! base="$(git merge-base HEAD refs/heads/main 2>/dev/null)"; then
+if ! git rev-parse -q --verify refs/heads/main >/dev/null; then
   ygg_stage none policy "static: there is no main branch to compare this task with, so the protected files cannot be checked"
   echo "static: there is no main branch to compare this task with, so the protected files cannot be checked."
   echo "Make the commit the task started from a branch called main."
+  exit 1
+fi
+# A main that does not connect to HEAD (a shallow clone, or unrelated histories) has no merge base.
+if ! base="$(git merge-base HEAD refs/heads/main 2>/dev/null)"; then
+  ygg_stage none policy "static: the merge base of this task and main could not be found (a shallow clone, or histories that do not connect), so the protected files cannot be checked"
+  echo "static: the merge base of this task and main could not be found (a shallow clone, or histories that do not"
+  echo "connect), so the protected files cannot be checked. Fetch main's history to the commit the task started from."
   exit 1
 fi
 list="$(dirname "${BASH_SOURCE[0]}")/protected-common"
@@ -62,10 +69,11 @@ globs+=(':(glob)**/.golangci.yml' ':(glob)**/.golangci.yaml' ':(glob)**/.golangc
 # wherever it is. The root-anchored entries (.github/, .devcontainer/, ...) skip nothing: whatever is in them is
 # protected.
 # No --diff-filter (a type change is a change), and no --exclude-standard (an ignored file is listed too).
-# Each git command is checked: a failing one fails the rung.
+# Each git command is checked: a failing one fails the rung, and the message names the step it failed in.
+step="the protected files"
 gitfail() {
-  ygg_stage none policy "static: git failed while the protected files were checked ($*), so they cannot be checked"
-  echo "static: git failed while the protected files were checked ($*), so they cannot be checked."
+  ygg_stage none policy "static: git failed while $step were checked ($*), so they cannot be checked"
+  echo "static: git failed while $step were checked ($*), so they cannot be checked."
   exit 1
 }
 changed=""
@@ -93,14 +101,18 @@ echo "== generated headers"
 # unless the config says `generated: disable`, and a leaf's own config need not say so: a header the agent writes
 # would turn the linter off for that file. This realm has no generator, so no file of a task may claim to be
 # generated: every Go file the task added or changed (committed or not, tracked or not) that carries the marker is
-# refused. A file that was generated on main and is left as it was is not the task's.
-gofiles="$(git diff --no-renames --name-only --diff-filter=d "$base" -- '*.go')" || gitfail diff
-gofiles+=$'\n'"$(git ls-files --others -- '*.go' ':(exclude,glob)**/node_modules/**')" || gitfail ls-files
+# refused. A file that was generated on main and is left as it was is not the task's. Nothing is skipped, not even
+# node_modules/ (golangci-lint lints Go files there too). The listings are NUL-separated: git quotes a name that is
+# not ASCII ("g\303\251n.go") in its plain listing, and a name may hold a newline.
+step="the generated headers"
+gofiles="$YGG_TMP/gofiles"
+git diff -z --no-renames --name-only --diff-filter=d "$base" -- '*.go' >"$gofiles" || gitfail diff
+git ls-files -z --others -- '*.go' >>"$gofiles" || gitfail ls-files
 forged=()
-while IFS= read -r f; do
-  [ -n "$f" ] && [ -f "$f" ] || continue
+while IFS= read -r -d '' f; do
+  [ -f "$f" ] || continue
   if grep -qE '^// Code generated .* DO NOT EDIT\.$' -- "$f"; then forged+=("$f"); fi
-done < <(printf '%s\n' "$gofiles" | sort -u)
+done < <(sort -zu "$gofiles")
 if [ "${#forged[@]}" -gt 0 ]; then
   pairs=()
   for f in "${forged[@]}"; do pairs+=(policy "$f says it is generated code (\"// Code generated ... DO NOT EDIT.\"); no generator writes this leaf, so a task writes no such header: take it out"); done
