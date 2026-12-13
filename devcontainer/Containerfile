@@ -1,0 +1,40 @@
+# From helheim-go a964eba (devcontainer/Containerfile), without the tools of an API leaf.
+# The stack layer of the nidavellir-go realm (spec §6.1, §9.4): the Go toolchain, the tools of the check
+# ladder at pinned versions, and the ladder's scripts, baked in where the agent cannot edit them.
+# `ygg sandbox build --realm nidavellir-go` builds it. Every base is pinned by digest, every download is
+# checked against a SHA-256 recorded when the version was reviewed, and a version is at least two weeks
+# old when it is pinned. A new version is a reviewed change to this file. It pins nothing that helheim-go's
+# image does not pin, at the same versions and hashes.
+FROM docker.io/library/golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS stack
+
+# golangci-lint 2.14.0 and osv-scanner 2.6.0 are release binaries.
+RUN set -eu; cd /tmp; \
+    fetch() { curl -fsSL -o "$2" "$1"; echo "$3  $2" | sha256sum -c -; }; \
+    fetch https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-amd64.tar.gz gcl.tgz ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab; \
+    fetch https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64 osv-scanner ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108; \
+    tar -xzf gcl.tgz --strip-components=1 -C /usr/local/bin golangci-lint-2.14.0-linux-amd64/golangci-lint; \
+    install -m 0755 osv-scanner /usr/local/bin/osv-scanner; \
+    rm -f /tmp/*.tgz /tmp/osv-scanner
+
+# govulncheck comes from the Go module proxy, whose checksum database vouches for the module.
+# The install leaves /go/pkg behind, owned by root: removed, so that the agent's own user can make its module
+# cache there (/go is world-writable in this image; /go/pkg and what is in it must not be root's).
+RUN GOBIN=/usr/local/bin GOFLAGS=-mod=mod GOTOOLCHAIN=local go install golang.org/x/vuln/cmd/govulncheck@v1.8.0 \
+ && go clean -cache -modcache \
+ && rm -rf /go/pkg
+
+# ygg-deps is the dependency policy checker of go-deps.sh (standard library only). It is built here, into a root-owned
+# path, so the rung does not run a program from a cache the agent can write (`go run` would).
+COPY checks/lib/godeps.go /tmp/ygg-deps/godeps.go
+RUN cd /tmp/ygg-deps && GOTOOLCHAIN=local go build -o /usr/local/bin/ygg-deps godeps.go \
+ && cd / && rm -rf /tmp/ygg-deps && go clean -cache -modcache \
+ && rm -rf /go/pkg
+
+# The golang image puts /go/bin ahead of the tools on PATH and makes it world-writable, so the agent could
+# put its own go or golangci-lint there. Root owns it, and the check scripts fix their own PATH as well.
+RUN mkdir -p /go/bin && chown root:root /go/bin && chmod 0755 /go/bin
+
+# The ladder's scripts. Root owns them and nobody else may write: the agent runs as the operator's own
+# user, so it can run a check and cannot weaken it.
+COPY checks/ /opt/ygg/checks/
+RUN chmod -R a+rX,go-w /opt/ygg/checks && chmod a+x /opt/ygg/checks/*.sh
