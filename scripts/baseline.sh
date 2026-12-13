@@ -23,8 +23,10 @@
 #
 # Every rung runs in its own container of the image, as the user who runs this script (the sandbox runs the agent
 # as the operator's own user, not root), with the leaf at /leaf and one module and build cache shared by all the
-# rungs of this run, in the temp folder. The container reaches the network (the Go proxy, the vulnerability
-# databases), as the sandbox's egress lets the rungs do. The temp folder is bind-mounted, so it must be a path the
+# rungs of this run, in the temp folder. HOME is an empty tmpfs at /home/ygg, the folder and mode the sandbox's work
+# image gives it (gleipnir sandbox/config.go Home, sandbox/assets/Containerfile): never /tmp, the parent of every
+# test's temp folder, which makes a test's own paths look like the home folder. The container reaches the network (the
+# Go proxy, the vulnerability databases), as the sandbox's egress lets the rungs do. The temp folder is bind-mounted, so it must be a path the
 # engine sees under the same name: an engine in another machine or WSL distro (a podman machine) does not see this
 # one's /tmp; give it a folder it does see, such as one under /mnt/wsl, with YGG_BASELINE_TMP.
 #
@@ -156,7 +158,7 @@ for leaf in "${leaves[@]}"; do
     log="$logs/$leaf-$rung.log"
     rc=0
     "$engine" run --rm "${user[@]}" -v "$dir:/leaf" -w /leaf -v "$work/cache:/cache" \
-      -e HOME=/tmp -e GOMODCACHE=/cache/mod -e GOCACHE=/cache/build \
+      --tmpfs /home/ygg:rw,mode=1777 -e HOME=/home/ygg -e GOMODCACHE=/cache/mod -e GOCACHE=/cache/build \
       "$image" "${scripts[$rung]}" >"$log" 2>&1 </dev/null || rc=$?
     if [ "$rc" -eq 0 ]; then
       echo "PASS $leaf $rung"
