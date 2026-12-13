@@ -124,12 +124,43 @@ func TestTheBaselinePassesOnTheEngineLeaves(t *testing.T) {
 	}
 	for _, l := range engineLeaves {
 		for _, rung := range p.Leaf.Checks {
-			if n := strings.Count(out, "\nPASS "+l+" "+rung+"\n"); n != 1 {
-				t.Errorf("%s %s: %d PASS lines, want 1", l, rung, n)
+			// tdd, on a leaf with no change, checks nothing, and its line must say so; no other rung may.
+			line := "PASS " + l + " " + rung
+			if rung == "tdd" {
+				line += " (nothing to check: no change)"
+			}
+			if n := strings.Count(out, "\n"+line+"\n"); n != 1 {
+				t.Errorf("%s %s: %d lines %q, want 1", l, rung, n, line)
 			}
 		}
 	}
 	if code != 0 || strings.Contains(out, "\nFAIL ") {
 		t.Errorf("the baseline failed (exit %d)", code)
+	}
+}
+
+// A rung that passed having checked nothing says so: tdd on a leaf with no change prints the line below, and its PASS
+// line must carry it. This runs the script's own classifier, with no container.
+func TestTheBaselineSaysWhenAPassingRungCheckedNothing(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	idle := write("idle.log", "go: downloading x\ntdd: no Go code changed\n")
+	ran := write("ran.log", "tdd: 3 tests ran\n")
+	quoted := write("quoted.log", "note: tdd: no Go code changed here\n")
+	for _, c := range []struct{ log, want string }{
+		{idle, "PASS gungnir tdd (nothing to check: no change)"},
+		{ran, "PASS gungnir tdd"},
+		{quoted, "PASS gungnir tdd"},
+	} {
+		out, err := exec.Command("bash", "-c", `. scripts/baseline.sh && pass_line gungnir tdd "$1"`, "bash", c.log).CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != c.want {
+			t.Errorf("%s: %v, %q, want %q", filepath.Base(c.log), err, out, c.want)
+		}
 	}
 }

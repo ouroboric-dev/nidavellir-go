@@ -78,8 +78,12 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
 - `scripts/baseline.sh <umbrella>`: the baseline (spec §3.8): every rung of the ladder, in the realm's image on a
   container engine, on the engine leaves `gungnir`, `odin`, `gleipnir` and `jormungandr` at the commits the umbrella
   records, exported with `git archive` (nothing is fetched). Each leaf runs as a repo with one commit on `main` and a
-  branch at the same commit: the rungs run in full, and `tdd`, with no change to test, checks nothing. It prints one
-  `PASS` or `FAIL` line per leaf and rung.
+  branch at the same commit: the rungs run in full, and `tdd`, with no change to test, checks nothing, and its line
+  says `PASS <leaf> tdd (nothing to check: no change)`. It prints one `PASS` or `FAIL` line per leaf and rung, then a
+  count that says how many PASS lines had nothing to check. It is not the sandbox: egress is not enforced (the rungs
+  run on the engine's default network, so a rung that needs a host outside `pack.yaml`'s egress passes here and fails
+  in the sandbox, backlog B-409), and it does not apply the sandbox's cap-drop ALL or no-new-privileges, or put the
+  leaf at `/u/<path>` with a gitfile.
 - `guardrails.yaml`: guards `devcontainer/checks/**`, `devcontainer/Containerfile` and `pack.yaml`.
 
 ## What it drops from helheim-go

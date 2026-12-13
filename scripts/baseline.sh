@@ -2,7 +2,9 @@
 # The baseline of nidavellir-go (change graph spec §3.8): every rung of the ladder, in the realm's image, on the four
 # engine leaves (engine/gungnir, odin, gleipnir and jormungandr) at the commits the umbrella records. It prints one
 # line per leaf and rung, "PASS <leaf> <rung>" or "FAIL <leaf> <rung> (exit N)" with the end of the rung's log under
-# it, then a count; it exits 0 only when every rung passed, 1 when one failed, 2 when it could not run.
+# it, then a count; it exits 0 only when every rung passed, 1 when one failed, 2 when it could not run. A rung that
+# passed because there was nothing to check says so: "PASS <leaf> <rung> (nothing to check: no change)", and the
+# count says how many of the PASS lines are that.
 #
 #   scripts/baseline.sh <yggdrasil umbrella>
 #
@@ -18,17 +20,21 @@
 # that the task started from, the task's branch at HEAD), with an empty change:
 #   - static, unit, deps, security and docs read the leaf's tree and run in full. static's protected-file and
 #     generated-header steps compare the branch with main: with no change they find nothing, as they must.
-#   - tdd checks the tests a change adds; with no change it says "no Go code changed" and passes. On a leaf as it is,
-#     it checks nothing: no mode of the script can do more without a task, so its PASS says only that it runs.
+#   - tdd checks the tests a change adds; with no change it says "tdd: no Go code changed" and passes. On a leaf as it
+#     is, it checks nothing: no mode of the script can do more without a task, so its line says "nothing to check".
 #
 # Every rung runs in its own container of the image, as the user who runs this script (the sandbox runs the agent
 # as the operator's own user, not root), with the leaf at /leaf and one module and build cache shared by all the
 # rungs of this run, in the temp folder. HOME is an empty tmpfs at /home/ygg, the folder and mode the sandbox's work
 # image gives it (gleipnir sandbox/config.go Home, sandbox/assets/Containerfile): never /tmp, the parent of every
-# test's temp folder, which makes a test's own paths look like the home folder. The container reaches the network (the
-# Go proxy, the vulnerability databases), as the sandbox's egress lets the rungs do. The temp folder is bind-mounted, so it must be a path the
-# engine sees under the same name: an engine in another machine or WSL distro (a podman machine) does not see this
-# one's /tmp; give it a folder it does see, such as one under /mnt/wsl, with YGG_BASELINE_TMP.
+# test's temp folder, which makes a test's own paths look like the home folder. The temp folder is bind-mounted, so it
+# must be a path the engine sees under the same name: an engine in another machine or WSL distro (a podman machine)
+# does not see this one's /tmp; give it a folder it does see, such as one under /mnt/wsl, with YGG_BASELINE_TMP.
+#
+# What this does not reproduce of the sandbox: egress is not enforced here. The rungs run on the engine's default
+# network, with no egress filter, so a rung that needs a host outside pack.yaml's egress passes here and fails in the
+# sandbox (backlog B-409). Nor does it apply the sandbox's cap-drop ALL or no-new-privileges, or put the leaf at
+# /u/<path> with a gitfile: it is evidence that the image and the rungs run on the leaf, not a stand-in for the sandbox.
 #
 # Environment:
 #   YGG_CONTAINER_ENGINE  podman or docker (default: podman when it is on PATH, else docker)
@@ -36,6 +42,20 @@
 #   YGG_BASELINE_LOGS     a folder to keep each rung's full log in, as <leaf>-<rung>.log
 #   YGG_BASELINE_TMP      the folder the temp folder is made in (default: $TMPDIR, else /tmp)
 set -euo pipefail
+
+# idle says whether the log $1 is that of a rung that passed with nothing to check: tdd, on a leaf with no change,
+# exits 0 having checked nothing, and go-tdd.sh then prints exactly this line.
+idle() { grep -qx 'tdd: no Go code changed' "$1"; }
+# pass_line prints the PASS line of the rung $2 on the leaf $1, whose log is $3.
+pass_line() {
+  if idle "$3"; then
+    echo "PASS $1 $2 (nothing to check: no change)"
+  else
+    echo "PASS $1 $2"
+  fi
+}
+# Sourced (by the tests), the script only defines these functions.
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then return 0; fi
 
 usage() {
   echo "usage: $0 <yggdrasil umbrella>" >&2
@@ -138,7 +158,7 @@ mkdir -p "$logs"
 
 g() { git -c user.name=baseline -c user.email=baseline@example.invalid -c commit.gpgsign=false "$@"; }
 
-pass=0 fail=0
+pass=0 fail=0 nothing=0
 for leaf in "${leaves[@]}"; do
   c="${commits[$leaf]}"
   sub="$umbrella/engine/$leaf"
@@ -161,8 +181,9 @@ for leaf in "${leaves[@]}"; do
       --tmpfs /home/ygg:rw,mode=1777 -e HOME=/home/ygg -e GOMODCACHE=/cache/mod -e GOCACHE=/cache/build \
       "$image" "${scripts[$rung]}" >"$log" 2>&1 </dev/null || rc=$?
     if [ "$rc" -eq 0 ]; then
-      echo "PASS $leaf $rung"
+      pass_line "$leaf" "$rung" "$log"
       pass=$((pass + 1))
+      if idle "$log"; then nothing=$((nothing + 1)); fi
     else
       echo "FAIL $leaf $rung (exit $rc)"
       grep -v '^go: downloading ' "$log" | tail -n 25 | sed 's/^/    /'
@@ -170,5 +191,5 @@ for leaf in "${leaves[@]}"; do
     fi
   done
 done
-echo "baseline: $pass PASS, $fail FAIL"
+echo "baseline: $pass PASS ($nothing of them with nothing to check), $fail FAIL"
 [ "$fail" -eq 0 ]
