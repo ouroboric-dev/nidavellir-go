@@ -3,7 +3,8 @@
 # needs no service, and has no contract, authz or integration check. It has no graph: a run takes its graph from
 # the graph pack it names (Voluspa's change graph for the engine). Each check runs the leaf as a Go module of its
 # own (GOWORK=off): its siblings pin it by version. The docs, which helheim-go checks inside static, are a rung of
-# their own.
+# their own. accept is no rung of leaf.checks: a pointer move runs it on the acceptance stack, the same image, at the
+# root of the project's snapshot, where it builds and vets every listed Go leaf.
 name: nidavellir-go
 version: 0.1.0
 checks:
@@ -13,6 +14,7 @@ checks:
   deps: [/opt/ygg/checks/go-deps.sh]
   security: [/opt/ygg/checks/go-security.sh]
   docs: [/opt/ygg/checks/go-docs.sh]
+  accept: [/opt/ygg/checks/accept-go.sh]
 leaf:
   description: A Go command-line or desktop tool
   template: templates/tool
@@ -21,4 +23,9 @@ leaf:
   checks: [static, unit, tdd, deps, security, docs]
 sandbox:
   build: devcontainer
-  egress: [proxy.golang.org, sum.golang.org, vuln.go.dev, api.osv.dev]
+  # The Go proxy and its checksum database, the two vulnerability databases, and the npm registry (the founder's
+  # ruling on the CG-T07 baseline): a leaf's tests may install a lock file with npm ci (gleipnir's do), and npm ci
+  # checks every package against the lock file's integrity hash, which is why the registry is acceptable here.
+  egress: [proxy.golang.org, sum.golang.org, vuln.go.dev, api.osv.dev, registry.npmjs.org]
+  acceptance:
+    build: devcontainer

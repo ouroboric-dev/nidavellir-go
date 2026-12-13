@@ -26,13 +26,19 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
 
 ## What is here
 
-- `pack.yaml`: the recipe (template, implementer prompt, the check ladder by name) and the sandbox: a stack built
-  from `devcontainer/`, and the hosts the checks reach (the Go proxy and checksum database, the vulnerability
-  databases). No `needs`, no `contract`.
+- `pack.yaml`: the recipe (template, implementer prompt, the check ladder by name), the acceptance check `accept`,
+  and the sandbox: a stack built from `devcontainer/`, an acceptance stack on the same build, and the hosts the checks
+  reach (the Go proxy and checksum database, the vulnerability databases, the npm registry). No `needs`, no
+  `contract`.
 - `devcontainer/Containerfile`: the stack layer: `helheim-go`'s image without the tools of an API leaf. Go 1.26.12
   by the same digest, `golangci-lint` 2.14.0 and `osv-scanner` 2.6.0 by the same SHA-256, `govulncheck` 1.8.0, and
   `ygg-deps` built from `devcontainer/checks/lib/godeps.go`; the ladder's scripts in `/opt/ygg/checks`, read-only
-  for the agent. `ygg sandbox build --realm nidavellir-go` builds it. It pins nothing `helheim-go`'s image does not.
+  for the agent. `ygg sandbox build --realm nidavellir-go` builds it. It pins nothing `helheim-go`'s image does not,
+  but `node` and `npm`: node's binary and npm's tree, copied from `midgard-react`'s Node image by the same digest
+  (Node 22.23.3, npm 10.9.9), for the leaves whose tools are `.mjs` files that node runs (`gleipnir`'s converter and
+  submit tool) and whose tests install a lock file with `npm ci` (`gleipnir`'s). The pack's egress adds
+  `registry.npmjs.org` for it, and nothing else: `npm ci` checks every package against the lock file's integrity
+  hash, which is why the registry is acceptable (the founder's rulings on the CG-T07 baseline).
 - `devcontainer/checks/`: the ladder, `static`, `unit`, `tdd`, `deps`, `security` and `docs`. Each Go script
   exports `GOWORK=off`, fixes its own `PATH` to the image's root-owned folders, refuses a module cache that does
   not match `go.sum`, and writes a typed result (`ygg.check/v1`) through `lib/result.sh` when it is asked for one.
@@ -44,12 +50,19 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
   - `go-tdd.sh`: the tests a change adds or changes fail on the commit it started from, and Go code that changed
     without a test is refused. No file is exempt: a "Code generated" header proves nothing.
   - `go-deps.sh`: the dependency policy of `config/deps-policy.json` (tagged releases only, no `replace`, the
-    minimum patched versions), then the audits the policy names.
+    minimum patched versions), then the audits the policy names. One reviewed allowance: a module under
+    `github.com/ouroboric-dev/` may be at a pseudo-version, because the engine's siblings pin each other that way
+    until they are tagged (backlog B-408). The prefix ends in a slash, so a look-alike owner is not under it.
   - `go-security.sh`: `govulncheck` and OSV.
   - `go-docs.sh`: the docs rung. It runs `docs.sh` (every markdown file under `docs/` has front matter (`title`,
     `status`, `date`), a plain file name and links that lead somewhere) and makes one typed finding of each problem
     it names, as `helheim-go`'s `go-static.sh` does in its docs step. `docs.sh` stays byte for byte the file every
     build realm shares (`check-repos.sh --check shared`); a test pins its SHA-256 at `a964eba`.
+- `devcontainer/checks/accept-go.sh`: the acceptance check, no rung of the ladder. A pointer move runs it on the
+  acceptance stack at the root of the project's snapshot: each leaf `.gitmodules` lists whose folder holds a `go.mod`
+  (an unlisted submodule is an empty folder there) gets `go build ./...` and `go vet ./...` in module mode, after the
+  module cache is checked against its `go.sum`. Each failing leaf is one typed finding that names the leaf, the step
+  and the first error. No `.gitmodules`, a listed path that leaves the snapshot, or no listed Go leaf fails it.
 - `devcontainer/checks/protected-common`: the files that configure the checks of every product, one git pathspec
   a line, byte for byte `helheim-go`'s. Rung 1 adds the Go lint configs (`.golangci.*`) and refuses a task's change
   to any of them: added, changed, deleted, moved, swapped for a symlink, untracked or ignored, against `main` (the
@@ -62,6 +75,15 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
   schema asks every leaf recipe for one).
 - `prompts/implementer.md`: what the implementer of a task in this leaf is told: `helheim-go`'s without the API
   and contract paragraphs, with the rule that a change that needs a sibling's new code answers `blocked`.
+- `scripts/baseline.sh <umbrella>`: the baseline (spec §3.8): every rung of the ladder, in the realm's image on a
+  container engine, on the engine leaves `gungnir`, `odin`, `gleipnir` and `jormungandr` at the commits the umbrella
+  records, exported with `git archive` (nothing is fetched). Each leaf runs as a repo with one commit on `main` and a
+  branch at the same commit: the rungs run in full, and `tdd`, with no change to test, checks nothing, and its line
+  says `PASS <leaf> tdd (nothing to check: no change)`. It prints one `PASS` or `FAIL` line per leaf and rung, then a
+  count that says how many PASS lines had nothing to check. It is not the sandbox: egress is not enforced (the rungs
+  run on the engine's default network, so a rung that needs a host outside `pack.yaml`'s egress passes here and fails
+  in the sandbox, backlog B-409), and it does not apply the sandbox's cap-drop ALL or no-new-privileges, or put the
+  leaf at `/u/<path>` with a gitfile.
 - `guardrails.yaml`: guards `devcontainer/checks/**`, `devcontainer/Containerfile` and `pack.yaml`.
 
 ## What it drops from helheim-go
@@ -83,7 +105,8 @@ converter of the pinned `gleipnir` (downloaded with `go mod download`, run with 
 `govulncheck`'s output recorded against the vulnerability database and pinned in the fixture. The tests that need
 `golangci-lint` use the real one when the machine has it. The template is built and run through its own ladder
 (set `YGG_REQUIRE_TEMPLATES` to fail instead of skipping when the module proxy cannot be reached). The image itself
-is checked on a real engine.
+is checked on a real engine: `TestTheBaselinePassesOnTheEngineLeaves` runs `scripts/baseline.sh` when `YGG_UMBRELLA`
+names a yggdrasil checkout and a container engine answers, and is skipped otherwise.
 
 ## CI
 

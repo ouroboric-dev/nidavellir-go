@@ -19,9 +19,10 @@ The required check `test` runs `gofmt`, `go vet`, `go test -race` as a non-root 
 
 The recipe of a Go tool leaf for the factory, such as the engine's own leaves: a template, a stack image with the
 check ladder's tools, the ladder's scripts and an implementer prompt. It is `helheim-go` without the API parts: no
-contract, no database, no store, so it needs no service. Each check runs the leaf as a Go module of its own
-(`GOWORK=off`). A run loads it by name from the realm store and builds its leaves in it. See
-[the architecture](docs/architecture.md).
+contract, no database, no store, so it needs no service. Its image adds `node` and `npm` (`midgard-react`'s, by
+digest) for the leaves whose tools are `.mjs` files and whose tests run `npm ci`, such as `gleipnir`. Each check runs
+the leaf as a Go module of its own (`GOWORK=off`). A run loads it by name from the realm store and builds its leaves in
+it. See [the architecture](docs/architecture.md).
 
 ## Docs
 
