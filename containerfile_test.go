@@ -133,8 +133,8 @@ var copyFrom = regexp.MustCompile(`(?m)^COPY\s+--from=(\S+/\S+)\s`)
 
 // The image is helheim-go's without the API tools and with node and npm: the same Go base by digest, the same pinned
 // downloads of the tools it keeps, none of sqlc, oasdiff, vacuum or the authorisation harness, and node's binary and
-// npm's tree copied from midgard-react's Node image by digest, the one addition. When helheim-go or midgard-react is checked out beside this
-// realm (the umbrella's realms/), its Containerfile is read and compared too.
+// npm's tree copied from midgard-react's Node image by digest, the one addition. When helheim-go or midgard-react is
+// checked out beside this realm (the umbrella's realms/), its Containerfile is read and compared too.
 func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 	cf := mustRead(t, filepath.Join("devcontainer", "Containerfile"))
 	ref := regexp.MustCompile(`docker\.io/library/golang:[^\s",]+`)
