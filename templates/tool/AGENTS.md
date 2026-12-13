@@ -16,7 +16,9 @@ This file only adds rules for this leaf. Read `docs/` for the design; this file 
   version, never through a `go.work` or a `replace`. A change that needs a sibling's new code cannot be built here:
   the sibling changes and is released first, then this leaf moves its pin in a change of its own.
 - Standard library first. A new dependency needs a reason in the commit message that the standard library cannot
-  give. A dependency is a tagged release: no pseudo-version, no `replace`.
+  give. A dependency is a tagged release: no pseudo-version, no `replace`. One declared loosening: a module whose
+  path starts with `github.com/ouroboric-dev/` may be at a pseudo-version, only until the engine's modules are tagged
+  (backlog B-408). Any other module, and any pre-release, still needs a tagged release.
 - `main` wires things and holds no logic: the program is a function a test calls with its arguments and its
   output streams (`run` in `main.go`).
 
