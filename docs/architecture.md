@@ -32,7 +32,10 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
 - `devcontainer/Containerfile`: the stack layer: `helheim-go`'s image without the tools of an API leaf. Go 1.26.12
   by the same digest, `golangci-lint` 2.14.0 and `osv-scanner` 2.6.0 by the same SHA-256, `govulncheck` 1.8.0, and
   `ygg-deps` built from `devcontainer/checks/lib/godeps.go`; the ladder's scripts in `/opt/ygg/checks`, read-only
-  for the agent. `ygg sandbox build --realm nidavellir-go` builds it. It pins nothing `helheim-go`'s image does not.
+  for the agent. `ygg sandbox build --realm nidavellir-go` builds it. It pins nothing `helheim-go`'s image does not,
+  but `node`: the binary alone, copied from `midgard-react`'s Node image by the same digest (Node 22.23.3), for the
+  leaves whose tools are `.mjs` files that node runs (`gleipnir`'s converter and submit tool, and their tests). npm
+  is not in the image.
 - `devcontainer/checks/`: the ladder, `static`, `unit`, `tdd`, `deps`, `security` and `docs`. Each Go script
   exports `GOWORK=off`, fixes its own `PATH` to the image's root-owned folders, refuses a module cache that does
   not match `go.sum`, and writes a typed result (`ygg.check/v1`) through `lib/result.sh` when it is asked for one.
