@@ -51,7 +51,7 @@ var (
 	pseudo  = regexp.MustCompile(`-(0\.)?\d{14}-[0-9a-f]{12}`)
 	plain   = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`)
 	// owner is a prefix of pseudo_allowed: a host with a dot, at least one path element, and a trailing slash.
-	owner = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+(/[A-Za-z0-9._~-]+)+/$`)
+	owner = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+/$`)
 )
 
 // pseudoAllowed says whether the module at path is under a prefix of the policy's allowance.

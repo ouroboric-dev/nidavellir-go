@@ -83,6 +83,8 @@ func TestDepsAllowsAPseudoVersionOnlyUnderTheOuroboricDevPrefix(t *testing.T) {
 		{"github.com/ouroboric-dev-evil/gungnir" + pv, "is a pseudo-version"},
 		{"github.com/ouroboric-devx/gungnir" + pv, "is a pseudo-version"},
 		{"github.com/ouroboric-dev" + pv, "is a pseudo-version"},
+		{"github.com/ouroboric-dev.evil/x" + pv, "is a pseudo-version"},
+		{"github.com/Ouroboric-Dev/x" + pv, "is a pseudo-version"},
 		{"github.com/evil/github.com/ouroboric-dev/gungnir" + pv, "is a pseudo-version"},
 		// The allowance is for pseudo-versions only: a pre-release under the prefix is still refused.
 		{"github.com/ouroboric-dev/gungnir v1.2.3-rc.1", "is a pre-release"},
@@ -142,6 +144,7 @@ func TestDepsCheckerRefusesAPolicyItDoesNotKnow(t *testing.T) {
 		"a prefix with no slash":   `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":["github.com/ouroboric-dev"]}`,
 		"an empty prefix":          `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":[""]}`,
 		"a prefix of every host":   `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":["github.com/"]}`,
+		"a prefix with a dot-dot":  `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":["github.com/../"]}`,
 		"a prefix with a wildcard": `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":["github.com/*/"]}`,
 		"not json":                 `pin: minor`,
 	} {

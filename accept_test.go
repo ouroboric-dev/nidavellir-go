@@ -139,6 +139,23 @@ func TestAcceptBuildsEachListedGoLeaf(t *testing.T) {
 			t.Errorf("exit %d, failures %q\n%s", code, msgs, out)
 		}
 	})
+	t.Run("an absolute leaf path", func(t *testing.T) {
+		dir := snapshot(t, bGo)
+		put(t, dir, map[string]string{".gitmodules": gitmodules("engine/a", "/etc")})
+		code, out, msgs := run(t, dir)
+		if code == 0 || len(msgs) != 1 || !strings.Contains(msgs[0], "/etc, a path outside the snapshot") {
+			t.Errorf("exit %d, failures %q\n%s", code, msgs, out)
+		}
+	})
+	// git config exits above 1 when it cannot read the file: here, a .gitmodules that is not a config file.
+	t.Run("an unreadable .gitmodules", func(t *testing.T) {
+		dir := snapshot(t, bGo)
+		put(t, dir, map[string]string{".gitmodules": "[submodule\n\tpath = engine/a\n"})
+		code, out, msgs := run(t, dir)
+		if code == 0 || len(msgs) != 1 || !strings.Contains(msgs[0], "could not read the leaf paths of .gitmodules") {
+			t.Errorf("exit %d, failures %q\n%s", code, msgs, out)
+		}
+	})
 	t.Run("a leaf that leads out through a link", func(t *testing.T) {
 		dir := snapshot(t, bGo)
 		outside := leaf(t, map[string]string{"go.mod": "module example.com/x\n\ngo 1.26\n"})
