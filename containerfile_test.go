@@ -181,18 +181,9 @@ func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 		}
 	}
 	// From that stage, node's binary and npm's tree, and nothing else: not npx, corepack or yarn.
-	var copies []string
-	for _, line := range strings.Split(cf, "\n") {
-		if strings.Contains(line, "--from=") {
-			copies = append(copies, line)
-		}
-	}
-	want := []string{
-		"COPY --from=node /usr/local/bin/node /usr/local/bin/node",
-		"COPY --from=node /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/",
-	}
-	if !slices.Equal(copies, want) {
-		t.Errorf("the Containerfile copies %q from other stages; want exactly node and npm from node:\n%q", copies, want)
+	copies := stageReads(cf)
+	if !slices.Equal(copies, nodeReads) {
+		t.Errorf("the Containerfile reads %q from other stages; want exactly node and npm from node:\n%q", copies, nodeReads)
 	}
 	if !strings.Contains(cf, "ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm") {
 		t.Error("the Containerfile does not put npm on PATH as the Node image does")
@@ -245,6 +236,9 @@ func joinContinuations(text string) []string {
 		cur.WriteString(l)
 		out = append(out, cur.String())
 		cur.Reset()
+	}
+	if cur.Len() > 0 {
+		out = append(out, cur.String())
 	}
 	return out
 }
@@ -304,5 +298,61 @@ func TestTheContainerfileObeysTheStackBuildersRule(t *testing.T) {
 	}
 	if len(stages) == 0 || stages[len(stages)-1] != "stack" {
 		t.Errorf("the stages are %q; the last, the one the stack build takes, must be stack", stages)
+	}
+}
+
+// nodeReads are the only instructions that read from a stage or an image: node's binary and npm's tree.
+var nodeReads = []string{
+	"COPY --from=node /usr/local/bin/node /usr/local/bin/node",
+	"COPY --from=node /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/",
+}
+
+// stageReads returns every instruction (continuation lines joined, spaces squeezed) that reads from a stage or an
+// image: a COPY --from= or a RUN --mount=...from=, in either spelling of the option.
+func stageReads(text string) []string {
+	var reads []string
+	for _, line := range joinContinuations(text) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || (!strings.EqualFold(fields[0], "COPY") && !strings.EqualFold(fields[0], "RUN")) {
+			continue
+		}
+		for _, f := range fields[1:] {
+			if strings.HasPrefix(f, "--from=") || (strings.HasPrefix(f, "--mount=") && strings.Contains(f, "from=")) {
+				reads = append(reads, strings.Join(fields, " "))
+				break
+			}
+		}
+	}
+	return reads
+}
+
+// The check that only node's binary and npm's tree are read from a stage must catch every way to read: a RUN mount, in
+// either spelling, and a continued line, as well as a COPY.
+func TestOnlyNodeAndNpmAreReadFromAStage(t *testing.T) {
+	base := "FROM x@sha256:" + strings.Repeat("a", 64) + " AS node\nFROM y AS stack\n"
+	base += strings.Join(nodeReads, "\n") + "\n"
+	if got := stageReads(base); !slices.Equal(got, nodeReads) {
+		t.Fatalf("the two COPY lines give %q", got)
+	}
+	for name, extra := range map[string]string{
+		"mount with from=":      "RUN --mount=type=bind,from=node,target=/n cp -a /n/x /y\n",
+		"mount with --from=":    "RUN --mount=type=bind,--from=node,target=/n cp -a /n/x /y\n",
+		"mount after a comma":   "RUN --mount=target=/n,from=node cp -a /n/x /y\n",
+		"continued mount":       "RUN --mount=type=bind,from=node,target=/n \\\n    cp -a /n/x /y\n",
+		"another copy from":     "COPY --from=node /usr/local/bin/npx /usr/local/bin/npx\n",
+		"copy from an image":    "COPY --from=docker.io/library/node:22 /usr/local/bin/node /n\n",
+		"last line, no newline": "RUN --mount=from=node,target=/n \\",
+	} {
+		if got := stageReads(base + extra); slices.Equal(got, nodeReads) {
+			t.Errorf("%s: the mutation is not seen; reads are %q", name, got)
+		}
+	}
+}
+
+// gleipnir's joinContinuations keeps a last instruction that ends with a backslash and no newline.
+func TestJoinContinuationsKeepsAFinalContinuedLine(t *testing.T) {
+	got := joinContinuations("RUN a \\\n    b \\")
+	if len(got) != 1 || !strings.Contains(got[0], "RUN a") || !strings.Contains(got[0], "b") {
+		t.Errorf("got %q", got)
 	}
 }
