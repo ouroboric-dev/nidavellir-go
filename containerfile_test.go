@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,17 +123,17 @@ func TestTheLintConfigIsBakedWithTheScripts(t *testing.T) {
 // image, everywhere, in both Go realms.
 const goImage = "docker.io/library/golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff"
 
-// nodeImage is midgard-react's Node image, by digest (Node 22.23.3 on bookworm): the one image this realm adds to
-// helheim-go's (the founder's ruling on the CG-T07 baseline), for the leaves whose tools are .mjs files run by node
-// (gleipnir's converter and submit tool, and their tests).
+// nodeImage is midgard-react's Node image, by digest (Node 22.23.3 and npm 10.9.9 on bookworm): the one image this
+// realm adds to helheim-go's (the founder's rulings on the CG-T07 baseline), for the leaves whose tools are .mjs files
+// run by node (gleipnir's converter and submit tool) and whose tests install a lock file with npm ci.
 const nodeImage = "docker.io/library/node@sha256:efd0ab5780c2d9ab1f0f869571a00d5edb17793bff4cce4a2792e3eb0ffc7562"
 
 // copyFrom finds a COPY --from that names an image (a stage's name has no slash).
 var copyFrom = regexp.MustCompile(`(?m)^COPY\s+--from=(\S+/\S+)\s`)
 
-// The image is helheim-go's without the API tools and with node: the same Go base by digest, the same pinned downloads
-// of the tools it keeps, none of sqlc, oasdiff, vacuum or the authorisation harness, and node's binary copied from
-// midgard-react's Node image by digest, the one addition. When helheim-go or midgard-react is checked out beside this
+// The image is helheim-go's without the API tools and with node and npm: the same Go base by digest, the same pinned
+// downloads of the tools it keeps, none of sqlc, oasdiff, vacuum or the authorisation harness, and node's binary and
+// npm's tree copied from midgard-react's Node image by digest, the one addition. When helheim-go or midgard-react is checked out beside this
 // realm (the umbrella's realms/), its Containerfile is read and compared too.
 func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 	cf := mustRead(t, filepath.Join("devcontainer", "Containerfile"))
@@ -170,8 +171,27 @@ func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 			t.Errorf("the image %s is not pinned by digest", img)
 		}
 	}
-	if want := "COPY --from=" + nodeImage + " /usr/local/bin/node /usr/local/bin/node\n"; strings.Count(cf, "--from=") != 1 || !strings.Contains(cf, want) {
-		t.Errorf("the Containerfile does not take node's binary, and only it, from the pinned Node image: want %q", want)
+	// From that image, node's binary and npm's tree, and nothing else: not npx, corepack or yarn.
+	var copies []string
+	for _, line := range strings.Split(cf, "\n") {
+		if strings.Contains(line, "--from=") {
+			copies = append(copies, line)
+		}
+	}
+	want := []string{
+		"COPY --from=" + nodeImage + " /usr/local/bin/node /usr/local/bin/node",
+		"COPY --from=" + nodeImage + " /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/",
+	}
+	if !slices.Equal(copies, want) {
+		t.Errorf("the Containerfile takes %q from other images; want exactly node and npm from the pinned Node image:\n%q", copies, want)
+	}
+	if !strings.Contains(cf, "ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm") {
+		t.Error("the Containerfile does not put npm on PATH as the Node image does")
+	}
+	for _, tool := range []string{"npx", "corepack", "yarn"} {
+		if strings.Contains(cf, tool) {
+			t.Errorf("the Containerfile names %s; from the Node image, only node and npm are taken", tool)
+		}
 	}
 	if midgard, err := os.ReadFile(filepath.Join("..", "midgard-react", "devcontainer", "Containerfile")); err == nil {
 		if !strings.Contains(string(midgard), "FROM "+nodeImage+" ") {

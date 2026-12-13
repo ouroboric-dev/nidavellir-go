@@ -28,14 +28,17 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
 
 - `pack.yaml`: the recipe (template, implementer prompt, the check ladder by name), the acceptance check `accept`,
   and the sandbox: a stack built from `devcontainer/`, an acceptance stack on the same build, and the hosts the checks
-  reach (the Go proxy and checksum database, the vulnerability databases). No `needs`, no `contract`.
+  reach (the Go proxy and checksum database, the vulnerability databases, the npm registry). No `needs`, no
+  `contract`.
 - `devcontainer/Containerfile`: the stack layer: `helheim-go`'s image without the tools of an API leaf. Go 1.26.12
   by the same digest, `golangci-lint` 2.14.0 and `osv-scanner` 2.6.0 by the same SHA-256, `govulncheck` 1.8.0, and
   `ygg-deps` built from `devcontainer/checks/lib/godeps.go`; the ladder's scripts in `/opt/ygg/checks`, read-only
   for the agent. `ygg sandbox build --realm nidavellir-go` builds it. It pins nothing `helheim-go`'s image does not,
-  but `node`: the binary alone, copied from `midgard-react`'s Node image by the same digest (Node 22.23.3), for the
-  leaves whose tools are `.mjs` files that node runs (`gleipnir`'s converter and submit tool, and their tests). npm
-  is not in the image.
+  but `node` and `npm`: node's binary and npm's tree, copied from `midgard-react`'s Node image by the same digest
+  (Node 22.23.3, npm 10.9.9), for the leaves whose tools are `.mjs` files that node runs (`gleipnir`'s converter and
+  submit tool) and whose tests install a lock file with `npm ci` (`gleipnir`'s). The pack's egress adds
+  `registry.npmjs.org` for it, and nothing else: `npm ci` checks every package against the lock file's integrity
+  hash, which is why the registry is acceptable (the founder's rulings on the CG-T07 baseline).
 - `devcontainer/checks/`: the ladder, `static`, `unit`, `tdd`, `deps`, `security` and `docs`. Each Go script
   exports `GOWORK=off`, fixes its own `PATH` to the image's root-owned folders, refuses a module cache that does
   not match `go.sum`, and writes a typed result (`ygg.check/v1`) through `lib/result.sh` when it is asked for one.

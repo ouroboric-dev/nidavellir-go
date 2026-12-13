@@ -19,8 +19,9 @@ var ladder = []string{"static", "unit", "tdd", "deps", "security", "docs"}
 
 // Gungnir's pack loader accepts the pack, and the pack is spec §3.8's: the six checks of the ladder and accept, the
 // tool template and the implementer prompt, no contract, no needs and no services, a stack built from devcontainer/
-// and the egress of the Go proxy, its checksum database and the two vulnerability databases, and an acceptance stack
-// on the same build.
+// and the egress of the Go proxy, its checksum database, the two vulnerability databases and the npm registry (the
+// founder's ruling on the CG-T07 baseline: npm ci of a leaf's lock file, whose integrity hashes npm checks), and an
+// acceptance stack on the same build.
 func TestThePackLoads(t *testing.T) {
 	p, err := schema.LoadPack(".")
 	if err != nil {
@@ -56,7 +57,7 @@ func TestThePackLoads(t *testing.T) {
 	if p.Sandbox == nil || p.Sandbox.Build != "devcontainer" || p.Sandbox.Stack != "" {
 		t.Fatalf("sandbox = %+v; the stack is built from devcontainer/", p.Sandbox)
 	}
-	if want := []string{"proxy.golang.org", "sum.golang.org", "vuln.go.dev", "api.osv.dev"}; !slices.Equal(p.Sandbox.Egress, want) {
+	if want := []string{"proxy.golang.org", "sum.golang.org", "vuln.go.dev", "api.osv.dev", "registry.npmjs.org"}; !slices.Equal(p.Sandbox.Egress, want) {
 		t.Errorf("egress = %v, want %v", p.Sandbox.Egress, want)
 	}
 	ref, err := p.StackRef(".")
