@@ -44,7 +44,9 @@ copied from `helheim-go` at `a964eba`; each copied file names that commit in its
   - `go-tdd.sh`: the tests a change adds or changes fail on the commit it started from, and Go code that changed
     without a test is refused. No file is exempt: a "Code generated" header proves nothing.
   - `go-deps.sh`: the dependency policy of `config/deps-policy.json` (tagged releases only, no `replace`, the
-    minimum patched versions), then the audits the policy names.
+    minimum patched versions), then the audits the policy names. One reviewed allowance: a module under
+    `github.com/ouroboric-dev/` may be at a pseudo-version, because the engine's siblings pin each other that way
+    until they are tagged (backlog B-408). The prefix ends in a slash, so a look-alike owner is not under it.
   - `go-security.sh`: `govulncheck` and OSV.
   - `go-docs.sh`: the docs rung. It runs `docs.sh` (every markdown file under `docs/` has front matter (`title`,
     `status`, `date`), a plain file name and links that lead somewhere) and makes one typed finding of each problem

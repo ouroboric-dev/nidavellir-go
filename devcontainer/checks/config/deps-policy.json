@@ -1,1 +1,3 @@
-{"schema":"ygg.deps/v1","pin":"minor","minimum":{"golang.org/x/text":"0.42.0"},"audit":["govulncheck","osv"]}
+{"comment":"The dependency policy of a Go tool leaf. pseudo_allowed is a reviewed allowance (the founder's ruling on the CG-T07 baseline): the engine's siblings pin each other by pseudo-version, because no engine module is tagged yet, so a module under github.com/ouroboric-dev/ may be at a pseudo-version, and no other. Tagging releases is backlog B-408; when it lands, this allowance goes.",
+"schema":"ygg.deps/v1","pin":"minor","minimum":{"golang.org/x/text":"0.42.0"},"audit":["govulncheck","osv"],
+"pseudo_allowed":["github.com/ouroboric-dev/"]}

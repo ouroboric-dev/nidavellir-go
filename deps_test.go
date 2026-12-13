@@ -66,6 +66,34 @@ func TestDepsRefusesWhatIsNotPinnedToATaggedVersionAndWhatIsBelowTheMinimum(t *t
 	}
 }
 
+// The engine's siblings pin each other by pseudo-version: no engine module is tagged yet (backlog B-408). The baked
+// policy allows a pseudo-version for a module under github.com/ouroboric-dev/ and nowhere else, by an exact prefix
+// that ends in a slash; a look-alike owner or the bare owner path is not under it.
+func TestDepsAllowsAPseudoVersionOnlyUnderTheOuroboricDevPrefix(t *testing.T) {
+	policy := filepath.Join("devcontainer", "checks", "config", "deps-policy.json")
+	const pv = " v0.0.0-20261212213236-989aa7e12f36"
+	for _, req := range []string{"github.com/ouroboric-dev/gungnir" + pv, "github.com/ouroboric-dev/odin/v2 v2.0.0-20261212213236-989aa7e12f36"} {
+		dir := leaf(t, map[string]string{"go.mod": goModWith + "require " + req + "\n"})
+		if out, err := checker(t, dir, "check", policy); err != nil || !strings.Contains(out, "deps policy: ok") {
+			t.Errorf("%s: %v\n%s", req, err, out)
+		}
+	}
+	for _, c := range []struct{ mod, want string }{
+		{"example.invalid/dep" + pv, "is a pseudo-version"},
+		{"github.com/ouroboric-dev-evil/gungnir" + pv, "is a pseudo-version"},
+		{"github.com/ouroboric-devx/gungnir" + pv, "is a pseudo-version"},
+		{"github.com/ouroboric-dev" + pv, "is a pseudo-version"},
+		{"github.com/evil/github.com/ouroboric-dev/gungnir" + pv, "is a pseudo-version"},
+		// The allowance is for pseudo-versions only: a pre-release under the prefix is still refused.
+		{"github.com/ouroboric-dev/gungnir v1.2.3-rc.1", "is a pre-release"},
+	} {
+		dir := leaf(t, map[string]string{"go.mod": goModWith + "require " + c.mod + "\n"})
+		if out, err := checker(t, dir, "check", policy); err == nil || !strings.Contains(out, c.want) {
+			t.Errorf("%s: err %v, want %q\n%s", c.mod, err, c.want, out)
+		}
+	}
+}
+
 func TestDepsListsEveryProblemAndNeverReadsAPolicyOfTheLeaf(t *testing.T) {
 	files := map[string]string{
 		"go.mod": goModWith + "require (\n\texample.invalid/a v0.0.0-20261017195515-cb1dc0ee9cc6\n\tgolang.org/x/text v0.41.0 // indirect\n)\nreplace example.invalid/a => ../a\n",
@@ -110,14 +138,23 @@ func TestDepsCheckerRefusesAPolicyItDoesNotKnow(t *testing.T) {
 		"an unknown audit": `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":["npm"]}`,
 		"a bad minimum":    `{"schema":"ygg.deps/v1","pin":"minor","minimum":{"a/b":"one"},"audit":[]}`,
 		"an unknown field": `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"extra":1}`,
-		"not json":         `pin: minor`,
+		// An allowance is an owner's path ending in a slash: a bare owner would also match a look-alike owner.
+		"a prefix with no slash":   `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":["github.com/ouroboric-dev"]}`,
+		"an empty prefix":          `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":[""]}`,
+		"a prefix of every host":   `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":["github.com/"]}`,
+		"a prefix with a wildcard": `{"schema":"ygg.deps/v1","pin":"minor","minimum":{},"audit":[],"pseudo_allowed":["github.com/*/"]}`,
+		"not json":                 `pin: minor`,
 	} {
 		p := filepath.Join(t.TempDir(), "policy.json")
 		if err := os.WriteFile(p, []byte(policy), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		out, err := checker(t, dir, "check", p)
-		if err == nil || !strings.Contains(string(out), "deps policy") {
+		want := "deps policy"
+		if strings.Contains(policy, "pseudo_allowed") {
+			want = "pseudo_allowed names"
+		}
+		if err == nil || !strings.Contains(string(out), want) {
 			t.Errorf("%s: err %v\n%s", name, err, out)
 		}
 	}
@@ -137,7 +174,8 @@ func TestTheBakedDepsPolicyIsValidAndTheChecksRunIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"schema":"ygg.deps/v1"`, `"pin":"minor"`, `"golang.org/x/text":"0.42.0"`, `"govulncheck"`, `"osv"`} {
+	for _, want := range []string{`"schema":"ygg.deps/v1"`, `"pin":"minor"`, `"golang.org/x/text":"0.42.0"`, `"govulncheck"`, `"osv"`,
+		`"pseudo_allowed":["github.com/ouroboric-dev/"]`, "B-408"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the baked policy lacks %s", want)
 		}

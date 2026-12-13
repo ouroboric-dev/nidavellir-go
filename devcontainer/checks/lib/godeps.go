@@ -1,6 +1,10 @@
 //go:build ignore
 
-// From helheim-go a964eba (devcontainer/checks/lib/godeps.go): only this line is new.
+// From helheim-go a964eba (devcontainer/checks/lib/godeps.go), with two things new: this line, and the reviewed
+// allowance pseudo_allowed (the founder's ruling on the CG-T07 baseline). The engine's siblings pin each other by
+// pseudo-version, as no engine module is tagged yet (backlog B-408): a module path under a prefix the policy lists
+// may be at a pseudo-version. A prefix is an owner's path that ends in a slash, so a look-alike owner
+// (github.com/ouroboric-dev-evil/) or the bare owner path is not under it. Everything else still needs a tagged release.
 // godeps.go is the dependency policy checker of go-deps.sh (v0-T257). Run it in the leaf's top folder:
 //
 //	go run godeps.go check <policy.json>   checks go.mod against the policy
@@ -23,10 +27,12 @@ import (
 )
 
 type policy struct {
-	Schema  string            `json:"schema"`
-	Pin     string            `json:"pin"`
-	Minimum map[string]string `json:"minimum"`
-	Audit   []string          `json:"audit"`
+	Comment       string            `json:"comment"` // why the policy is as it is, for the people who read it
+	Schema        string            `json:"schema"`
+	Pin           string            `json:"pin"`
+	Minimum       map[string]string `json:"minimum"`
+	Audit         []string          `json:"audit"`
+	PseudoAllowed []string          `json:"pseudo_allowed"` // module path prefixes whose modules may be at a pseudo-version
 }
 
 type goMod struct {
@@ -44,7 +50,19 @@ var (
 	release = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)(\+incompatible)?$`)
 	pseudo  = regexp.MustCompile(`-(0\.)?\d{14}-[0-9a-f]{12}`)
 	plain   = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`)
+	// owner is a prefix of pseudo_allowed: a host with a dot, at least one path element, and a trailing slash.
+	owner = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)+(/[A-Za-z0-9._~-]+)+/$`)
 )
+
+// pseudoAllowed says whether the module at path is under a prefix of the policy's allowance.
+func (p policy) pseudoAllowed(path string) bool {
+	for _, prefix := range p.PseudoAllowed {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
 
 func fail(format string, a ...any) {
 	fmt.Printf("deps policy: "+format+"\n", a...)
@@ -71,6 +89,11 @@ func load(path string) policy {
 	for pkg, v := range p.Minimum {
 		if !plain.MatchString(v) {
 			fail("%s: the minimum of %s is %q, want x.y.z", path, pkg, v)
+		}
+	}
+	for _, prefix := range p.PseudoAllowed {
+		if !owner.MatchString(prefix) {
+			fail("%s: pseudo_allowed names %q; a prefix is an owner's path that ends in a slash, such as github.com/owner/", path, prefix)
 		}
 	}
 	for _, a := range p.Audit {
@@ -125,6 +148,8 @@ func check(p policy) {
 	for _, r := range m.Require {
 		if !r.Indirect {
 			switch {
+			case pseudo.MatchString(r.Version) && p.pseudoAllowed(r.Path):
+				// The reviewed allowance: a sibling of the engine, pinned by pseudo-version (B-408).
 			case pseudo.MatchString(r.Version):
 				problems = append(problems, fmt.Sprintf("go.mod: %s %s is a pseudo-version; pin a tagged release", r.Path, r.Version))
 			case !release.MatchString(r.Version):
