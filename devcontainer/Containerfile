@@ -5,6 +5,11 @@
 # checked against a SHA-256 recorded when the version was reviewed, and a version is at least two weeks
 # old when it is pinned. A new version is a reviewed change to this file. It pins nothing that helheim-go's
 # image does not pin, at the same versions and hashes, but node and npm (below).
+
+# Node is a stage of its own, not an image copied from directly: Odin's stack build pulls only the images named in FROM
+# lines and copies only from earlier stages. The stack is the last stage, the one the build takes.
+FROM docker.io/library/node@sha256:efd0ab5780c2d9ab1f0f869571a00d5edb17793bff4cce4a2792e3eb0ffc7562 AS node
+
 FROM docker.io/library/golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS stack
 
 # golangci-lint 2.14.0 and osv-scanner 2.6.0 are release binaries.
@@ -18,12 +23,13 @@ RUN set -eu; cd /tmp; \
 
 # node and npm, for the leaves whose tools are .mjs files run by node (gleipnir's converter and submit tool) and
 # whose tests install a lock file with npm ci (gleipnir's submit tests): node's binary and npm's tree, and nothing
-# else, from midgard-react's Node image (Node 22.23.3, npm 10.9.9, on bookworm) by the same digest, the one image this
-# realm adds to helheim-go's (the founder's rulings on the CG-T07 baseline). node links only the C and C++ libraries
-# the Go image already has. npm ci checks every package against the integrity hash of the lock file, and the
-# registry is the one host the pack's egress adds for it. npm goes on PATH as the Node image puts it there.
-COPY --from=docker.io/library/node@sha256:efd0ab5780c2d9ab1f0f869571a00d5edb17793bff4cce4a2792e3eb0ffc7562 /usr/local/bin/node /usr/local/bin/node
-COPY --from=docker.io/library/node@sha256:efd0ab5780c2d9ab1f0f869571a00d5edb17793bff4cce4a2792e3eb0ffc7562 /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/
+# else, from the node stage above, midgard-react's Node image (Node 22.23.3, npm 10.9.9, on bookworm) by the same
+# digest, the one image this realm adds to helheim-go's (the founder's rulings on the CG-T07 baseline). node links only
+# the C and C++ libraries the Go image already has. npm ci checks every package against the integrity hash of the
+# lock file, and the registry is the one host the pack's egress adds for it. npm goes on PATH as the Node image
+# puts it there.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 # govulncheck comes from the Go module proxy, whose checksum database vouches for the module.

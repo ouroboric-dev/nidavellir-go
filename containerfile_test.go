@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -128,13 +129,13 @@ const goImage = "docker.io/library/golang:1.26.12-bookworm@sha256:3b99e9aac875be
 // run by node (gleipnir's converter and submit tool) and whose tests install a lock file with npm ci.
 const nodeImage = "docker.io/library/node@sha256:efd0ab5780c2d9ab1f0f869571a00d5edb17793bff4cce4a2792e3eb0ffc7562"
 
-// copyFrom finds a COPY --from that names an image (a stage's name has no slash).
-var copyFrom = regexp.MustCompile(`(?m)^COPY\s+--from=(\S+/\S+)\s`)
+// copyFrom finds a COPY --from, whatever it names: the stack build allows only a stage's name.
+var copyFrom = regexp.MustCompile(`(?m)^COPY\s+--from=(\S+)\s`)
 
 // The image is helheim-go's without the API tools and with node and npm: the same Go base by digest, the same pinned
 // downloads of the tools it keeps, none of sqlc, oasdiff, vacuum or the authorisation harness, and node's binary and
-// npm's tree copied from midgard-react's Node image by digest, the one addition. When helheim-go or midgard-react is
-// checked out beside this realm (the umbrella's realms/), its Containerfile is read and compared too.
+// npm's tree copied from a stage that is midgard-react's Node image by digest, the one addition. When helheim-go or
+// midgard-react is checked out beside this realm (the umbrella's realms/), its Containerfile is read and compared too.
 func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 	cf := mustRead(t, filepath.Join("devcontainer", "Containerfile"))
 	ref := regexp.MustCompile(`docker\.io/library/golang:[^\s",]+`)
@@ -154,14 +155,22 @@ func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 			t.Errorf("the Containerfile names %s, a tool of an API leaf", tool)
 		}
 	}
-	// The images the build reads: the FROM lines and the COPY --from of an image. Every one but the Go base is node's,
-	// pinned by digest, and only node's binary is taken from it.
+	// The images the build reads are the FROM lines (the stack build pulls only those): the Go base and node's, each
+	// pinned by digest, and node's is a stage named node. Every COPY --from names that stage.
 	var images []string
 	for _, m := range fromLine.FindAllStringSubmatch(cf, -1) {
 		images = append(images, m[1])
 	}
+	if len(images) != 2 || !slices.Contains(images, goImage) || !slices.Contains(images, nodeImage) {
+		t.Errorf("the Containerfile starts from %q; want exactly the Go base and node's image", images)
+	}
+	if !strings.Contains(cf, "FROM "+nodeImage+" AS node\n") {
+		t.Errorf("node's image is not a stage named node: FROM %s AS node", nodeImage)
+	}
 	for _, m := range copyFrom.FindAllStringSubmatch(cf, -1) {
-		images = append(images, m[1])
+		if m[1] != "node" {
+			t.Errorf("COPY --from=%s; the only one taken from is the node stage", m[1])
+		}
 	}
 	for _, img := range images {
 		if img != goImage && img != nodeImage {
@@ -171,7 +180,7 @@ func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 			t.Errorf("the image %s is not pinned by digest", img)
 		}
 	}
-	// From that image, node's binary and npm's tree, and nothing else: not npx, corepack or yarn.
+	// From that stage, node's binary and npm's tree, and nothing else: not npx, corepack or yarn.
 	var copies []string
 	for _, line := range strings.Split(cf, "\n") {
 		if strings.Contains(line, "--from=") {
@@ -179,11 +188,11 @@ func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 		}
 	}
 	want := []string{
-		"COPY --from=" + nodeImage + " /usr/local/bin/node /usr/local/bin/node",
-		"COPY --from=" + nodeImage + " /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/",
+		"COPY --from=node /usr/local/bin/node /usr/local/bin/node",
+		"COPY --from=node /usr/local/lib/node_modules/npm/ /usr/local/lib/node_modules/npm/",
 	}
 	if !slices.Equal(copies, want) {
-		t.Errorf("the Containerfile takes %q from other images; want exactly node and npm from the pinned Node image:\n%q", copies, want)
+		t.Errorf("the Containerfile copies %q from other stages; want exactly node and npm from node:\n%q", copies, want)
 	}
 	if !strings.Contains(cf, "ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm") {
 		t.Error("the Containerfile does not put npm on PATH as the Node image does")
@@ -207,12 +216,93 @@ func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 		return
 	}
 	ours := fromLine.FindAllStringSubmatch(cf, -1)
-	if want := fromLine.FindAllStringSubmatch(string(theirs), -1); len(ours) == 0 || len(want) == 0 || ours[0][1] != want[0][1] {
+	// The Go base is the stack stage's, the last FROM; node's stage comes first.
+	if want := fromLine.FindAllStringSubmatch(string(theirs), -1); len(ours) == 0 || len(want) == 0 ||
+		ours[len(ours)-1][1] != want[0][1] {
 		t.Errorf("FROM %v; helheim-go's is %v", ours, want)
 	}
 	for _, m := range append(fetchCall.FindAllString(cf, -1), goInstall.FindAllString(cf, -1)...) {
 		if !strings.Contains(string(theirs), m) {
 			t.Errorf("the Containerfile has %q, which helheim-go's does not pin", m)
 		}
+	}
+}
+
+// joinContinuations joins lines that end with a backslash, as a Containerfile does.
+func joinContinuations(text string) []string {
+	var out []string
+	var cur strings.Builder
+	for _, l := range strings.Split(text, "\n") {
+		l = strings.TrimRight(l, " \t\r")
+		if strings.HasPrefix(strings.TrimSpace(l), "#") && cur.Len() == 0 {
+			out = append(out, l)
+			continue
+		}
+		if body, ok := strings.CutSuffix(l, "\\"); ok {
+			cur.WriteString(body + " ")
+			continue
+		}
+		cur.WriteString(l)
+		out = append(out, cur.String())
+		cur.Reset()
+	}
+	return out
+}
+
+// Odin's stack build (gleipnir engine/gleipnir/sandbox/stackbuild.go, containerfileBases, at 8e95261) pulls only the
+// images named in FROM lines and builds with --pull=never, so it refuses a Containerfile that reaches any other image.
+// This test holds the realm's Containerfile to the same rule (the realm cannot import gleipnir): every FROM is scratch,
+// an earlier stage or an image pinned by digest; every COPY --from= and RUN --mount=...from= names an earlier stage;
+// there is no ADD. The stack build takes the last stage, since pack.yaml names no target, so that must be "stack".
+func TestTheContainerfileObeysTheStackBuildersRule(t *testing.T) {
+	var stages []string
+	known := func(from string) bool {
+		if n, err := strconv.Atoi(from); err == nil {
+			return n >= 0 && n < len(stages)
+		}
+		return slices.Contains(stages, strings.ToLower(from))
+	}
+	for i, line := range joinContinuations(mustRead(t, filepath.Join("devcontainer", "Containerfile"))) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		switch strings.ToUpper(fields[0]) {
+		case "FROM":
+			var args []string
+			for _, f := range fields[1:] {
+				if !strings.HasPrefix(f, "--") {
+					args = append(args, f)
+				}
+			}
+			if len(args) == 0 {
+				t.Fatalf("instruction %d: FROM names no image", i+1)
+			}
+			name := ""
+			if len(args) >= 3 && strings.EqualFold(args[1], "AS") {
+				name = strings.ToLower(args[2])
+			}
+			if img := args[0]; img != "scratch" && !known(img) && !digestRef.MatchString(img) {
+				t.Errorf("instruction %d: FROM %s is not an image pinned by digest or an earlier stage", i+1, img)
+			}
+			stages = append(stages, name)
+		case "COPY", "RUN":
+			for _, f := range fields[1:] {
+				for _, opt := range strings.Split(strings.TrimPrefix(f, "--mount="), ",") {
+					from, ok := strings.CutPrefix(opt, "--from=")
+					if !ok {
+						from, ok = strings.CutPrefix(opt, "from=")
+					}
+					if ok && !known(from) {
+						t.Errorf("instruction %d: %s from %q, which is not an earlier stage", i+1, strings.ToUpper(fields[0]), from)
+					}
+				}
+			}
+		case "ADD":
+			t.Errorf("instruction %d: ADD may fetch a file nobody pinned; use COPY", i+1)
+		}
+	}
+	if len(stages) == 0 || stages[len(stages)-1] != "stack" {
+		t.Errorf("the stages are %q; the last, the one the stack build takes, must be stack", stages)
 	}
 }
