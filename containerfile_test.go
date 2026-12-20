@@ -138,15 +138,25 @@ var copyFrom = regexp.MustCompile(`(?m)^COPY\s+--from=(\S+)\s`)
 // midgard-react is checked out beside this realm (the umbrella's realms/), its Containerfile is read and compared too.
 func TestTheImagePinsWhatHelheimPins(t *testing.T) {
 	cf := mustRead(t, filepath.Join("devcontainer", "Containerfile"))
+	// The Containerfile builds from the image helheim-go pins. The CI job (OU-WI-05) runs the organisation's copy of
+	// that image on ghcr.io: the same tag and digest, under the mirror's name.
 	ref := regexp.MustCompile(`docker\.io/library/golang:[^\s",]+`)
-	for _, f := range []string{filepath.Join("devcontainer", "Containerfile"), filepath.Join(".github", "workflows", "ci.yml")} {
-		found := ref.FindAllString(mustRead(t, f), -1)
+	mirrorRef := regexp.MustCompile(`ghcr\.io/ouroboric-dev/mirror/golang:[^\s",]+`)
+	mirrorGoImage := strings.Replace(goImage, "docker.io/library/golang:", "ghcr.io/ouroboric-dev/mirror/golang:", 1)
+	for f, want := range map[string]struct {
+		ref  *regexp.Regexp
+		pins string
+	}{
+		filepath.Join("devcontainer", "Containerfile"):  {ref, goImage},
+		filepath.Join(".github", "workflows", "ci.yml"): {mirrorRef, mirrorGoImage},
+	} {
+		found := want.ref.FindAllString(mustRead(t, f), -1)
 		if len(found) == 0 {
-			t.Errorf("%s names no golang image", f)
+			t.Errorf("%s names no golang image from %s", f, want.pins)
 		}
 		for _, got := range found {
-			if got != goImage {
-				t.Errorf("%s pins %s; want helheim-go's %s", f, got, goImage)
+			if got != want.pins {
+				t.Errorf("%s pins %s; want %s", f, got, want.pins)
 			}
 		}
 	}
