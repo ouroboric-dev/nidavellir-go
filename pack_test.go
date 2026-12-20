@@ -215,3 +215,19 @@ func TestTheGuardrailsGuardTheChecksTheImageAndThePack(t *testing.T) {
 		t.Errorf("guardrails.yaml guards %v, want %v", guarded, want)
 	}
 }
+
+// A task's acceptance criteria are each proved by a test (the review of a run found two criteria with code and no
+// test, while the tdd rung was green: it asks only that some new test fails on the commit the task started from).
+func TestTheImplementerPromptAsksForATestOfEveryCriterionAndSaysWhichProvesWhich(t *testing.T) {
+	flat := strings.Join(strings.Fields(mustRead(t, filepath.Join("prompts", "implementer.md"))), " ")
+	for _, want := range []string{
+		"for every acceptance criterion, a test of its own",
+		"A criterion about a failure, a refusal or a clean-up is a criterion like any other",
+		"delete, in your head, the code that meets it",
+		"Your `summary` lists each criterion with the test that proves it",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("the prompt lacks %q", want)
+		}
+	}
+}
