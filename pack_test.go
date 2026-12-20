@@ -152,7 +152,7 @@ func TestTheImplementerPromptTellsWhatTheFactoryChecksAndWhatNotToDo(t *testing.
 	for _, f := range []string{"go-static.sh", "go-unit.sh"} {
 		scripts[f] = mustRead(t, filepath.Join("devcontainer", "checks", f))
 	}
-	// What the prompt tells the implementer to run is what the ladder runs.
+	// What the prompt tells the implementer to run, or says the factory runs, is what the ladder runs.
 	for cmd, script := range map[string]string{"gofmt -l .": "go-static.sh", "go vet ./...": "go-static.sh", "golangci-lint run": "go-static.sh",
 		"go test -race ./...": "go-unit.sh"} {
 		if !strings.Contains(text, cmd) || !strings.Contains(scripts[script], strings.Fields(cmd)[0]) {
@@ -225,6 +225,26 @@ func TestTheImplementerPromptAsksForATestOfEveryCriterionAndSaysWhichProvesWhich
 		"A criterion about a failure, a refusal or a clean-up is a criterion like any other",
 		"delete, in your head, the code that meets it",
 		"Your `summary` lists each criterion with the test that proves it",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("the prompt lacks %q", want)
+		}
+	}
+}
+
+// A session that runs the whole suite as one command is silent for minutes: the Odin leaf's suite takes over five
+// minutes under -race in the sandbox, and a local model that ran it, as this prompt told it to, was ended by the
+// adapter's silence guard as stalled, three attempts in a row. The factory's own unit check runs the whole suite
+// after every attempt, so the session runs the packages it changed.
+func TestTheImplementerPromptSendsTheSessionToTheChangedPackagesAndLeavesTheWholeSuiteToTheFactory(t *testing.T) {
+	flat := strings.Join(strings.Fields(mustRead(t, filepath.Join("prompts", "implementer.md"))), " ")
+	if strings.Contains(flat, "go test -race ./... # ") || strings.Contains(flat, "go test -race ./... golangci-lint") {
+		t.Errorf("the prompt still lists the whole suite among the commands the session runs")
+	}
+	for _, want := range []string{
+		"GOWORK=off go test -race ./path/to/changed/package/ -run TestName",
+		"Do not run the whole suite yourself",
+		"The factory runs the whole suite after every attempt (`GOWORK=off go test -race ./...`)",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("the prompt lacks %q", want)

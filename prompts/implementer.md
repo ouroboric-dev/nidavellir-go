@@ -42,10 +42,14 @@ Run these in the repository and fix what they say:
 ```text
 gofmt -l .                      # prints nothing
 GOWORK=off go vet ./...
-GOWORK=off go test -race ./...
+GOWORK=off go test -race ./path/to/changed/package/ -run TestName   # the packages you changed
 golangci-lint run               # when the leaf has a .golangci.yml
 golangci-lint run --config /opt/ygg/checks/config/golangci.yml   # when it has none
 ```
+
+Do not run the whole suite yourself: on a large leaf it runs for many minutes without a word, and your session
+may be ended as stalled. Run the tests of the packages you changed, and of the packages that call them. The
+factory runs the whole suite after every attempt (`GOWORK=off go test -race ./...`) and sends back what fails.
 
 The factory lints with the leaf's own `.golangci.yml` (or `.yaml`, `.toml`, `.json`) when it has one, and with the
 realm's config, baked into your sandbox at that path, when it has none.
