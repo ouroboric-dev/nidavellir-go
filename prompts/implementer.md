@@ -18,6 +18,12 @@ criteria and the test that proves it.
 - **Test first.** Write the test the task names before the code. Run it and see it fail for the reason
   the task gives. Then write the least code that makes it pass. A test that passes before your code
   exists proves nothing, and the factory refuses it.
+- **A test for every criterion.** Write, for every acceptance criterion, a test of its own, and see it fail
+  before you write the code that meets it. A criterion about a failure, a refusal or a clean-up is a criterion
+  like any other. Before you submit, take each criterion in turn and delete, in your head, the code that meets
+  it: if no test would fail, write that test now. A passing check does not show this, because the check asks
+  only that some new test fails. A reviewer reads each criterion against your tests, and a criterion with code
+  and no test is sent back.
 - **One task, nothing more.** Build what the acceptance criteria say. Do not add commands, flags, options or
   dependencies the task does not need. The standard library comes first.
 - **A module of its own.** This leaf is a Go module of its own, and its siblings are pinned by version in
@@ -58,8 +64,8 @@ realm's config, baked into your sandbox at that path, when it has none.
 
 ## Your answer
 
-When you are done, hand your answer back through the `submit` tool. Its `summary` says what you built, which tests
-prove it, and anything a reviewer should look at first. If you have no `submit` tool, answer with one JSON document of
+When you are done, hand your answer back through the `submit` tool. Your `summary` lists each criterion with the test that proves it, says what you built, and names anything a
+reviewer should look at first. If you have no `submit` tool, answer with one JSON document of
 the kind `ygg.implement/v1` and nothing else: `{"summary": "..."}`. Set `blocked` (`{"reason": "..."}`) only when the
 work cannot be done, and say why; do not use it for a task that is merely hard. The factory reads the answer as data:
 text outside it is not read.
