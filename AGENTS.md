@@ -15,6 +15,9 @@ This file only adds rules for this repo.
 - It is `helheim-go` without the API parts. A check copied from `helheim-go` names, in its header, the commit it came
   from; a fix to a check both realms share is made in both.
 
+- Tasks: work starts with a tracker item. The lifecycle is in the umbrella's `docs/2-engineering/task-tracker.md`;
+  file and claim items with the `write-task` skill, through `scripts/beads.sh`.
+
 ## Standards
 
 This repo obeys these standards, merged from the top down. A lower one may add or tighten, never loosen.
